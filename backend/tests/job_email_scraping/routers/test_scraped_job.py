@@ -1147,3 +1147,78 @@ class TestGetExpired:
 
         response = client.get(self.endpoint)
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+class TestGetSeen:
+    """Test suite for GET /scraped-jobs/seen"""
+
+    endpoint = "/scraped-jobs/seen"
+
+    @staticmethod
+    def _later(hours: int = 1) -> dt.datetime:
+        return dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=hours)
+
+    def test_returns_seen_job_ids(self, test_regular_user: FixtureUser) -> None:
+        """Should return only jobs read after they were created and scraped."""
+
+        seen = test_regular_user.create_scraped_job(title="Seen", read_at=self._later())
+        seen_scraped = test_regular_user.create_scraped_job(
+            title="Seen Scraped", scrape_datetime=self._later(1), read_at=self._later(2)
+        )
+        test_regular_user.create_scraped_job(title="Never Read")
+
+        response = test_regular_user.client.get(self.endpoint)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert sorted(response.json()) == sorted([seen.id, seen_scraped.id])
+
+    def test_excludes_jobs_read_before_creation(self, test_regular_user: FixtureUser) -> None:
+        """Should not return jobs whose read timestamp predates their creation."""
+
+        test_regular_user.create_scraped_job(read_at=dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1))
+
+        response = test_regular_user.client.get(self.endpoint)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == []
+
+    def test_excludes_jobs_rescraped_after_read(self, test_regular_user: FixtureUser) -> None:
+        """Should not return jobs scraped again after they were read."""
+
+        test_regular_user.create_scraped_job(read_at=self._later(1), scrape_datetime=self._later(2))
+
+        response = test_regular_user.client.get(self.endpoint)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == []
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [{"is_imported": True}, {"is_active": False}],
+        ids=["imported", "inactive"],
+    )
+    def test_excludes_imported_and_inactive_jobs(self, test_regular_user: FixtureUser, kwargs: dict) -> None:
+        """Should not return seen jobs that are imported or already inactive."""
+
+        test_regular_user.create_scraped_job(read_at=self._later(), **kwargs)
+
+        response = test_regular_user.client.get(self.endpoint)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == []
+
+    def test_excludes_other_users_jobs(self, test_regular_user: FixtureUser, test_admin_user: FixtureUser) -> None:
+        """Should not return seen jobs belonging to another user."""
+
+        test_admin_user.create_scraped_job(read_at=self._later())
+
+        response = test_regular_user.client.get(self.endpoint)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == []
+
+    def test_unauthenticated(self, client: TestClient) -> None:
+        """Should return 401 when not authenticated."""
+
+        response = client.get(self.endpoint)
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED

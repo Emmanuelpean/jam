@@ -598,6 +598,61 @@ class TestDismissExpiredBulkAction(BaseTest):
         assert updated.is_active
 
 
+class TestDismissSeenBulkAction(BaseTest):
+    user_fixture = "test_regular_user"
+    page_url = "job-alerts/jobs"
+
+    def setup_function(self, request) -> None:
+        self.login()
+
+    def _click_delete_seen(self) -> None:
+        self.get_element("bulk-actions-dropdown").click()
+        self.get_element("bulk-action-delete-seen").click()
+
+    def _create_jobs_and_reload(self) -> tuple[models.ScrapedJob, models.ScrapedJob]:
+        read_at = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)
+        seen_job = self.user.create_scraped_job(status=ProcessingStatus.COMPLETED, title="Seen Job", read_at=read_at)
+        unseen_job = self.user.create_scraped_job(status=ProcessingStatus.COMPLETED, title="Unseen Job")
+        self.driver.refresh()
+        self.scrapedJob_table_utils.wait_for_table_load()
+        return seen_job, unseen_job
+
+    def test_delete_seen_no_seen_jobs_shows_toast(self) -> None:
+        """When no jobs have been seen, clicking Delete All Seen shows a toast without asking for confirmation."""
+
+        self.user.create_scraped_job(status=ProcessingStatus.COMPLETED, title="Unseen Job")
+        self.driver.refresh()
+        self.scrapedJob_table_utils.wait_for_table_load()
+
+        self._click_delete_seen()
+        self.toast_utils.assert_toast_message("No seen job alerts found.")
+
+    def test_delete_seen_confirm_dismisses_only_seen_jobs(self) -> None:
+        """Confirming deactivates the seen jobs and leaves unseen jobs active."""
+
+        seen_job, unseen_job = self._create_jobs_and_reload()
+
+        self._click_delete_seen()
+        self.delete_modal_utils.confirm_button.click()
+
+        self.toast_utils.assert_toast_message("1 seen job alert dismissed.")
+
+        self.db.expire_all()
+        assert not self.db.query(models.ScrapedJob).filter_by(id=seen_job.id).first().is_active
+        assert self.db.query(models.ScrapedJob).filter_by(id=unseen_job.id).first().is_active
+
+    def test_delete_seen_cancel_does_not_dismiss(self) -> None:
+        """Cancelling the confirmation leaves seen jobs active."""
+
+        seen_job, _ = self._create_jobs_and_reload()
+
+        self._click_delete_seen()
+        self.delete_modal_utils.cancel_button.click()
+
+        self.db.expire_all()
+        assert self.db.query(models.ScrapedJob).filter_by(id=seen_job.id).first().is_active
+
+
 class TestBulkDeleteSelectedAction(BaseTest):
     user_fixture = "test_regular_user"
     page_url = "job-alerts/jobs"

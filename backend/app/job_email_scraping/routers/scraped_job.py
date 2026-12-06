@@ -325,6 +325,32 @@ def get_expired(
     )
 
 
+@scraped_job_router.get("/seen", response_model=list[int])
+def get_seen_ids(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> list[int]:
+    """Return the IDs of all active scraped jobs the user has seen since they were last created or scraped."""
+    # noinspection PyComparisonWithNone
+    rows = (
+        db.query(models.ScrapedJob.id)
+        .filter(models.ScrapedJob.owner_id == current_user.id)
+        .filter(models.ScrapedJob.is_imported.is_(False))
+        .filter(models.ScrapedJob.is_active.is_(True))
+        .filter(models.ScrapedJob.exclusion_filter_id == None)
+        .filter(models.ScrapedJob.read_at.isnot(None))
+        .filter(models.ScrapedJob.read_at >= models.ScrapedJob.created_at)
+        .filter(
+            or_(
+                models.ScrapedJob.scrape_datetime.is_(None),
+                models.ScrapedJob.read_at >= models.ScrapedJob.scrape_datetime,
+            )
+        )
+        .all()
+    )
+    return [row[0] for row in rows]
+
+
 # PUT endpoint for regular users to update the entries
 generate_data_table_crud_router(
     table_model=models.ScrapedJob,
