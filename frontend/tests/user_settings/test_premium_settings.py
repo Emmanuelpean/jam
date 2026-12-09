@@ -7,8 +7,6 @@ import time
 from typing import Generator
 
 import pytest
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.select import Select
 
 from frontend_base_test import models, BaseTest
 
@@ -93,7 +91,7 @@ class TestPremiumSettingsPage(BaseTest):
         self.premium_settings_utils.delete_stripe_data()
         assert self.premium_settings_utils.subscription_button.text == "Start Free Trial"
         self.premium_settings_utils.subscription_button.click()
-        self.premium_settings_utils.stripe_start_trial_button.click()
+        self.premium_settings_utils.start_stripe_trial()
         self.wait_for_page("settings/premium?success=true")
         self.premium_settings_utils.assert_status_title("Premium (Trial)")
         self.premium_settings_utils.assert_status_message("14 days remaining in your free trial")
@@ -103,9 +101,7 @@ class TestPremiumSettingsPage(BaseTest):
         """Add payment method during the trial"""
 
         self.premium_settings_utils.subscription_button.click()
-        self.premium_settings_utils.stripe_add_payment_method_button.click()
-        time.sleep(3)
-        self.premium_settings_utils.set_stripe_payment_details()
+        self.premium_settings_utils.add_stripe_portal_payment_method()
         self.premium_settings_utils.stripe_return_to_business_link.click()
         self.premium_settings_utils.assert_status_title("Premium (Trial)")
         assert self.db_user.premium.is_active
@@ -114,24 +110,14 @@ class TestPremiumSettingsPage(BaseTest):
         """Add a payment method while the user doesn't have an active subscription"""
 
         self.premium_settings_utils.subscription_button.click()
-        try:
-            self.get_element("[data-testid='card-accordion-item']", By.CSS_SELECTOR).click()
-        except:
-            pass
-        self.set_text(self.get_element("cardNumber"), "4242 4242 4242 4242")
-        self.set_text(self.get_element("cardCvc"), "123")
-        Select(self.get_element("billingCountry", By.NAME)).select_by_visible_text("United Kingdom")
-        self.set_text(self.get_element("cardExpiry"), "1228")
-        self.set_text(self.get_element("billingName"), "Test User")
-        self.get_element("[data-testid='hosted-payment-submit-button']", By.CSS_SELECTOR).click()
+        self.premium_settings_utils.subscribe_with_stripe_checkout()
         self.wait_for_page("settings/premium?success=true", 20)
 
     def _cancel_subscription(self) -> None:
         """Cancel the user subscription"""
 
         self.premium_settings_utils.subscription_button.click()
-        self.premium_settings_utils.stripe_cancel_subscription_button.click()
-        self.premium_settings_utils.stripe_confirm_button.click()
+        self.premium_settings_utils.cancel_stripe_portal_subscription()
         self.premium_settings_utils.stripe_return_to_business_link.click()
         self.wait_for_page("settings/premium?success=true")
 

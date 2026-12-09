@@ -761,10 +761,7 @@ textarea.form-control {
 
 .btn-primary.active,
 .btn-primary:first-child:active,
-:not(.btn-check) + .btn-primary:active,
-.btn-outline-primary.active,
-.btn-outline-primary:first-child:active,
-:not(.btn-check) + .btn-outline-primary:active {
+:not(.btn-check) + .btn-primary:active {
     border: 0;
 }
 

@@ -4,6 +4,8 @@ import time
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.remote.webelement import WebElement
+from selenium.webdriver.support import expected_conditions as ec
+from selenium.webdriver.support.select import Select
 
 from helpers.jam_test_utils import JamTestUtils
 
@@ -85,51 +87,80 @@ class PremiumSettingsUtils(JamTestUtils):
         assert self.wait_for_element_text("status-message", expected_message)
 
     @property
-    def stripe_add_payment_method_button(self) -> WebElement:
-        """Add payment method button element"""
-
-        return self.get_element("[data-test='add-payment-method']", By.CSS_SELECTOR)
-
-    @property
-    def stripe_cancel_subscription_button(self) -> WebElement:
-        """Cancel subscription button element"""
-
-        return self.get_element("[data-test='cancel-subscription']", By.CSS_SELECTOR)
-
-    @property
     def stripe_return_to_business_link(self) -> WebElement:
         """Return to business link element"""
 
-        return self.get_element("[data-testid='return-to-business-link']", By.CSS_SELECTOR)
+        return self.get_element("[data-testid='return-url-link']", By.CSS_SELECTOR)
 
-    @property
-    def stripe_start_trial_button(self) -> WebElement:
-        """Start trial button element"""
+    def open_stripe_portal_subscription(self) -> None:
+        """Open the active subscription page from the Stripe billing portal overview"""
 
-        return self.get_element("[data-testid='hosted-payment-submit-button']", By.CSS_SELECTOR)
-
-    @property
-    def stripe_confirm_button(self) -> WebElement:
-        """Confirm button element"""
-
-        return self.get_element("[data-test='confirm']", By.CSS_SELECTOR)
-
-    @property
-    def stripe_cancel_feedback(self) -> WebElement:
-        """Confirm button element"""
-
-        return self.get_element("[data-testid='cancellation_reason_cancel']", By.CSS_SELECTOR)
+        self.get_element("[data-testid^='overview-active-plan-sub_']", By.CSS_SELECTOR).click()
 
     def set_stripe_payment_details(self) -> None:
-        """Set payment details in the Stripe iframe"""
+        """Set the card details in the Stripe billing portal payment iframe"""
 
-        self.driver.switch_to.frame(0)
+        self.get_webdriver_wait(15).until(
+            ec.frame_to_be_available_and_switch_to_it((By.CSS_SELECTOR, "iframe[src*='elements-inner-payment']"))
+        )
         self.get_element("card-tab").click()
         self.set_text(self.get_element("payment-numberInput"), "4242 4242 4242 4242")
         self.set_text(self.get_element("payment-cvcInput"), "123")
-        self.get_element("payment-countryInput", timeout=2).send_keys("United States")
+        Select(self.get_element("payment-countryInput")).select_by_visible_text("United States")
         self.set_text(self.get_element("payment-expiryInput"), "1228")
         self.set_text(self.get_element("payment-postalCodeInput"), "10001")
         self.driver.switch_to.default_content()
-        self.stripe_confirm_button.click()
-        time.sleep(3)
+
+    def add_stripe_portal_payment_method(self) -> None:
+        """Add a card to the active subscription from the Stripe billing portal"""
+
+        self.open_stripe_portal_subscription()
+        self.get_element("[data-testid='payment-method-section'] a", By.CSS_SELECTOR).click()
+        self.get_element("a[href*='/add-payment-method']", By.CSS_SELECTOR).click()
+        self.set_stripe_payment_details()
+        self.get_element("[data-testid='add-payment-method-confirm-button']", By.CSS_SELECTOR).click()
+        self.get_element("[data-testid='update-subscription-payment-method-save-button']", By.CSS_SELECTOR).click()
+        self.get_element("[data-testid='subscription-detail-page-payment-instrument']", By.CSS_SELECTOR, enabled=False)
+
+    def cancel_stripe_portal_subscription(self) -> None:
+        """Cancel the active subscription from the Stripe billing portal"""
+
+        self.open_stripe_portal_subscription()
+        self.get_element("[data-testid='cancel-subscription-button']", By.CSS_SELECTOR).click()
+        self.get_element(
+            "//*[@data-testid='cancel-subscription-v2-page']//a[@role='button'][contains(., 'Cancel plan')]", By.XPATH
+        ).click()
+        self.get_element("[data-testid='cancel-subscription-confirmed-page']", By.CSS_SELECTOR, enabled=False)
+
+    def switch_to_stripe_checkout_frame(self) -> None:
+        """Switch into the Stripe Checkout iframe holding the contact, payment and submit form"""
+
+        self.get_webdriver_wait(15).until(
+            ec.frame_to_be_available_and_switch_to_it((By.CSS_SELECTOR, "iframe[src*='elements-inner-habanero']"))
+        )
+
+    @property
+    def stripe_checkout_submit_button(self) -> WebElement:
+        """Checkout submit button element (must be inside the Stripe Checkout iframe)"""
+
+        return self.get_element("[data-testid='payment-form-submit-button']", By.CSS_SELECTOR)
+
+    def start_stripe_trial(self) -> None:
+        """Submit the Stripe Checkout trial form"""
+
+        self.switch_to_stripe_checkout_frame()
+        self.stripe_checkout_submit_button.click()
+        self.driver.switch_to.default_content()
+
+    def subscribe_with_stripe_checkout(self) -> None:
+        """Fill in the card details in the Stripe Checkout form and submit it"""
+
+        self.switch_to_stripe_checkout_frame()
+        self.get_element("//*[normalize-space(text())='Card']", By.XPATH).click()
+        self.set_text(self.get_element("payment-numberInput"), "4242 4242 4242 4242")
+        self.set_text(self.get_element("payment-expiryInput"), "1228")
+        self.set_text(self.get_element("payment-cvcInput"), "123")
+        self.set_text(self.get_element("payment-nameInput"), "Test User")
+        Select(self.get_element("payment-countryInput")).select_by_visible_text("United Kingdom")
+        self.stripe_checkout_submit_button.click()
+        self.driver.switch_to.default_content()
