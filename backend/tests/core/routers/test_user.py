@@ -85,6 +85,47 @@ class TestGetCurrentUser(BaseTest):
         response = test_regular_user.client.get(self.endpoint)
         self.check_output(test_regular_user, response.json(), UserOut)
 
+    def test_get_current_user_does_not_record_visit_by_default(
+        self, test_regular_user: models.User, session: Session
+    ) -> None:
+        """Test that a plain profile fetch leaves last_login and previous_login unchanged."""
+
+        initial_last_login = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        test_regular_user.last_login = initial_last_login
+        session.commit()
+
+        response = test_regular_user.client.get(self.endpoint)
+        assert response.status_code == 200
+
+        test_regular_user.refresh()
+        assert test_regular_user.last_login == initial_last_login
+        assert test_regular_user.previous_login is None
+
+    def test_get_current_user_record_visit(self, test_regular_user: models.User, session: Session) -> None:
+        """Test that record_visit updates last_login and previous_login and returns the updated values."""
+
+        initial_last_login = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        test_regular_user.last_login = initial_last_login
+        session.commit()
+
+        response = test_regular_user.client.get(self.endpoint, params={"record_visit": True})
+        assert response.status_code == 200
+
+        test_regular_user.refresh()
+        assert test_regular_user.previous_login == initial_last_login
+        assert test_regular_user.last_login > initial_last_login
+
+        body = UserOut(**response.json())
+        assert body.id == test_regular_user.id
+        assert body.previous_login == initial_last_login
+        assert body.last_login == test_regular_user.last_login
+
+    def test_get_current_user_unauthenticated(self, client: TestClient) -> None:
+        """Test that the profile endpoint requires authentication."""
+
+        response = client.get(self.endpoint, params={"record_visit": True})
+        assert response.status_code == 401
+
 
 class TestUpdateCurrentUserEmail(BaseTest):
 
@@ -362,28 +403,6 @@ class TestUpdateCurrentUser(BaseTest):
 
         update_data = {"preferences": {"default_currency": "USD"}}
         response = client.put(self.endpoint, json=update_data)
-        assert response.status_code == 401
-
-    def test_heartbeat_updates_last_login(self, test_regular_user: models.User, session: Session) -> None:
-        """Test that heartbeat updates last_login and previous_login."""
-
-        # Set an initial last_login
-        initial_last_login = datetime(2024, 1, 1, tzinfo=timezone.utc)
-        test_regular_user.last_login = initial_last_login
-        session.commit()
-
-        response = test_regular_user.client.post(f"{self.endpoint}/heartbeat")
-        assert response.status_code == 200
-        assert response.json()["success"] is True
-
-        test_regular_user.refresh()
-        assert test_regular_user.previous_login == initial_last_login
-        assert test_regular_user.last_login > initial_last_login
-
-    def test_heartbeat_unauthenticated(self, client: TestClient) -> None:
-        """Test that heartbeat requires authentication."""
-
-        response = client.post(f"{self.endpoint}/heartbeat")
         assert response.status_code == 401
 
     @pytest.mark.parametrize(

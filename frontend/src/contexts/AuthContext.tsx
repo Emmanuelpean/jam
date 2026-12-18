@@ -20,9 +20,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 	const navigate = useNavigate();
 
 	const fetchUserInfo = useCallback(
-		async (authToken: string): Promise<void> => {
+		async (authToken: string, recordVisit: boolean = false): Promise<void> => {
 			try {
-				const userData: ApiResponse<UserData> = await authApi.getCurrentUser(authToken);
+				const userData: ApiResponse<UserData> = await authApi.getCurrentUser(authToken, recordVisit);
 
 				setCurrentUser({
 					token: authToken,
@@ -65,20 +65,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
 		document.documentElement.setAttribute("data-theme", currentUser?.preferences.theme || DEFAULT_THEME);
 	}, [currentUser]);
 
-	// Check if token exists on load and fetch user info
+	// Returning users (token already stored on mount) record the visit in the same request that loads their
+	// profile, so the previous_login they see is the one that request just recorded.
 	useEffect((): void => {
-		// Only fetch user info if we have a token and haven't fetched yet
 		if (token && !userFetched) {
-			fetchUserInfo(token).then(() => null);
+			const recordVisit: boolean = hadTokenOnMount.current;
+			hadTokenOnMount.current = false;
+			fetchUserInfo(token, recordVisit).then(() => null);
 		}
 	}, [token, userFetched, fetchUserInfo]);
-
-	// Record last login only for returning users (token already in localStorage/sessuinStorage on mount)
-	useEffect((): void => {
-		if (hadTokenOnMount.current && token) {
-			authApi.heartbeat(token).catch(() => null);
-		}
-	}, []);
 
 	const login = async (email: string, password: string, rememberMe: boolean = false): Promise<GenericResponse> => {
 		const data: ApiResponse<LoginResponse> = await authApi.login(email, password);

@@ -187,30 +187,23 @@ current_user_router = APIRouter(prefix="/current-user", tags=["current-user"])
 
 @current_user_router.get("/", response_model=schemas.UserOut)
 def get_current_user_profile(
-    current_user: models.User = Depends(oauth2.get_current_user),
-) -> models.User:
-    """Get the current user's profile.
-    :param current_user: The current authenticated user.
-    :returns: The current user."""
-
-    return current_user
-
-
-@current_user_router.post("/heartbeat")
-def heartbeat(
+    record_visit: bool = False,
     current_user: models.User = Depends(oauth2.get_current_user),
     db: Session = Depends(database.get_db),
-) -> GenericResponse:
-    """Record that the user has accessed the app.
+) -> models.User:
+    """Get the current user's profile, optionally recording that the user has accessed the app.
+    :param record_visit: Whether to move last_login to previous_login and set last_login to now.
     :param current_user: The current authenticated user.
     :param db: The database session.
-    :returns: A success message."""
+    :returns: The current user."""
 
-    current_user.previous_login = current_user.last_login
-    current_user.last_login = dt.datetime.now(dt.timezone.utc)
-    db.commit()
+    if record_visit:
+        current_user.previous_login = current_user.last_login
+        current_user.last_login = dt.datetime.now(dt.timezone.utc)
+        db.commit()
+        db.refresh(current_user)
 
-    return GenericResponse(message="Last login updated.", success=True)
+    return current_user
 
 
 @current_user_router.put("/")
