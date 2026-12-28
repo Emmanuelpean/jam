@@ -25,6 +25,7 @@ export interface ScrapedJobCrudApi extends CrudApi<ScrapedJobData> {
 	getByEmailId: (emailId: number, token: string) => ApiResponsePromise<ScrapedJobData[]>;
 	platformStats: (token: string) => ApiResponsePromise<ScrapedJobPlatformStat[]>;
 	getExpired: (token: string) => ApiResponsePromise<ScrapedJobData[]>;
+	getSeenIds: (token: string) => ApiResponsePromise<number[]>;
 	createTourDemo: (token: string) => ApiResponsePromise<ScrapedJobData>;
 }
 
@@ -37,6 +38,7 @@ export const scrapedJobApi: ScrapedJobCrudApi = {
 	platformStats: (token: string): ApiResponsePromise<ScrapedJobPlatformStat[]> =>
 		baseApi.get("scraped-jobs/platform-stats", token),
 	getExpired: (token: string): ApiResponsePromise<ScrapedJobData[]> => baseApi.get("scraped-jobs/expired", token),
+	getSeenIds: (token: string): ApiResponsePromise<number[]> => baseApi.get("scraped-jobs/seen", token),
 	createTourDemo: (token: string): ApiResponsePromise<ScrapedJobData> =>
 		baseApi.post("scraped-jobs/tour-demo", {}, token),
 };

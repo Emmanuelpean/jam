@@ -95,8 +95,8 @@ const ScrapedJobsTable: React.FC<ScrapedJobTableProps> = ({
 	);
 
 	const handleBulkDismiss = useCallback(
-		async (ids: number[]): Promise<void> => {
-			const noun = `job alert${ids.length !== 1 ? "s" : ""}`;
+		async (ids: number[], qualifier: string = ""): Promise<void> => {
+			const noun = `${qualifier}job alert${ids.length !== 1 ? "s" : ""}`;
 			const confirmed: boolean = await showDelete({
 				title: "Delete Job Alerts",
 				message: `Delete ${ids.length} ${noun}?`,
@@ -124,6 +124,25 @@ const ScrapedJobsTable: React.FC<ScrapedJobTableProps> = ({
 		},
 		[updateEntity, showDelete, showToastSuccess, showToastError]
 	);
+
+	const handleDismissSeen = useCallback(async (): Promise<void> => {
+		if (!token) return;
+		showProgress("Loading seen alerts...");
+		let ids: number[];
+		try {
+			ids = (await scrapedJobApi.getSeenIds(token)).data;
+		} catch {
+			showToastError("Failed to load seen job alerts. Please try again.");
+			return;
+		} finally {
+			hideProgress();
+		}
+		if (ids.length === 0) {
+			showToastSuccess("No seen job alerts found.");
+			return;
+		}
+		await handleBulkDismiss(ids, "seen ");
+	}, [handleBulkDismiss, showProgress, hideProgress, showToastSuccess, showToastError, token]);
 
 	useEffect((): void => {
 		if (!favouritesOnly) return;
@@ -212,7 +231,7 @@ const ScrapedJobsTable: React.FC<ScrapedJobTableProps> = ({
 				onItemOpen={(item: ScrapedJobData): void => {
 					if (!item.read_at || item.read_at < item.created_at || item.read_at < item.scrape_datetime) {
 						setLocallyReadIds((prev: Set<number>): Set<number> => new Set([...prev, item.id]));
-						updateEntity("scrapedJob", item.id, { read_at: new Date() });
+						updateEntity("scrapedJob", item.id, { read_at: new Date() }).then(null);
 					}
 				}}
 				enableMultiSelect={!dashboardMode && !isPreviewMode}
@@ -236,6 +255,14 @@ const ScrapedJobsTable: React.FC<ScrapedJobTableProps> = ({
 									variant: "outline-danger",
 									skipIdCollection: true,
 									onClick: (): Promise<void> => handleDismissExpired(),
+								},
+								{
+									id: "bulk-action-delete-seen",
+									label: "Delete All Seen",
+									icon: "eye",
+									variant: "outline-danger",
+									skipIdCollection: true,
+									onClick: (): Promise<void> => handleDismissSeen(),
 								},
 							]
 				}
