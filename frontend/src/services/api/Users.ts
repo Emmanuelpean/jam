@@ -50,11 +50,10 @@ export const userApi: CrudApi<UserData> & {
 export interface AuthApi {
 	login: (email: string, password: string) => ApiResponsePromise<LoginResponse>;
 	register: (registerData: RegisterData) => ApiResponsePromise<GenericResponse>;
-	getCurrentUser: (token: string) => ApiResponsePromise<UserData>;
+	getCurrentUser: (token: string, recordVisit?: boolean) => ApiResponsePromise<UserData>;
 	updateCurrentUser: (data: UserDataUpdate, token: string) => ApiResponsePromise<UpdateCurrentUserResponse>;
 	updatePassword: (data: UpdatePasswordRequest, token: string) => ApiResponsePromise<UpdatePasswordResponse>;
 	updateEmail: (email: string, currentPassword: string, token: string) => ApiResponsePromise<GenericResponse>;
-	heartbeat: (token: string) => ApiResponsePromise<GenericResponse>;
 	verifyEmail: (token: string) => ApiResponsePromise<GenericResponse>;
 	verifyNewEmail: (token: string) => ApiResponsePromise<GenericResponse>;
 	checkPendingEmail: (token: string) => ApiResponsePromise<boolean>;
@@ -77,12 +76,8 @@ export const authApi: AuthApi = {
 		return baseApi.post("register/", registerData);
 	},
 
-	getCurrentUser: async (token: string): ApiResponsePromise<UserData> => {
-		return baseApi.get("current-user/", token);
-	},
-
-	heartbeat: async (token: string): ApiResponsePromise<GenericResponse> => {
-		return baseApi.post("current-user/heartbeat", {}, token);
+	getCurrentUser: async (token: string, recordVisit: boolean = false): ApiResponsePromise<UserData> => {
+		return baseApi.get(recordVisit ? "current-user/?record_visit=true" : "current-user/", token);
 	},
 
 	updateCurrentUser: async (data: UserDataUpdate, token: string): ApiResponsePromise<UpdateCurrentUserResponse> => {

@@ -112,8 +112,8 @@ class TestLogIn(BaseTest):
         self.auth_utils.confirm()
         self.toast_utils.assert_toast_message("An unknown error occurred during login.\nRight-click to send email")
 
-    def test_heartbeat_updates_last_login(self):
-        """Test that heartbeat updates last login timestamp for authenticated users"""
+    def test_returning_visit_updates_last_login(self):
+        """Test that reloading the app with a stored token records the visit in last_login and previous_login"""
 
         assert self.user.last_login is None
         assert self.user.previous_login is None
